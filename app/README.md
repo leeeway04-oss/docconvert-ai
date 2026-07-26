@@ -77,9 +77,10 @@ flutter build apk --release
 - 「PDF↔Word」是服务器端转换（这类重型解析手机端做不动），后端没启动时这两个功能会
   提示"无法连接服务器"，其余功能不受影响。
 - 「扫描文件」依赖 Google Play services（ML Kit）。**无 GMS 的设备**（部分国产手机）
-  会报错——请改用「图片转 PDF」从相册选照片；第二阶段计划加入 OpenCV 自研扫描作为替代。
+  会报错——请改用「图片转 PDF」从相册选照片；后续计划加入 OpenCV 自研扫描作为替代。
 - 扫描功能当前仅 Android；iOS 后续接入 VisionKit。
-- 「图片转 Word（OCR）」是第二阶段功能，首页入口做了明确的"敬请期待"标注，没有假功能。
+- 「图片转 Word（OCR）」与「扫描件 PDF 转 Word」需要服务器安装 OCR 引擎
+  （Tesseract + chi_sim 中文包，见根目录 README 的 OCR 章节）。
 
 ## 代码结构
 

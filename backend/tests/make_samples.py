@@ -3,7 +3,8 @@
     samples/sample.docx     中英文混排 + 表格 + 图片的 Word 文档
     samples/sample.pdf      由 sample.docx 经 LibreOffice 转出（有文字层）
     samples/page_1.png ...  由 sample.pdf 渲染出的页面图片（模拟手机拍照）
-    samples/scanned.pdf     纯图片 PDF（模拟扫描件，用于负向测试）
+    samples/scanned.pdf     纯图片 PDF（模拟扫描件，OCR 管线测试）
+    samples/ocr_sample.png  清晰印刷体文字图片（中英文，OCR 测试）
     samples/broken.pdf      损坏文件（负向测试）
 
 用法：python tests/make_samples.py
@@ -20,7 +21,7 @@ import img2pdf
 import pypdfium2 as pdfium
 from docx import Document
 from docx.shared import Inches, Pt
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 from converters import word_to_pdf
 
@@ -85,17 +86,48 @@ def make_pdf(docx: Path) -> Path:
 
 
 def make_page_images(pdf: Path) -> list[Path]:
-    """把 PDF 渲染成 PNG，模拟手机拍摄的文档照片。"""
+    """把 PDF 渲染成 PNG，模拟手机拍摄的文档照片（200dpi，OCR 可识别）。"""
     out: list[Path] = []
     doc = pdfium.PdfDocument(str(pdf))
     try:
         for i in range(len(doc)):
-            pil = doc[i].render(scale=150 / 72).to_pil()
+            pil = doc[i].render(scale=200 / 72).to_pil()
             p = SAMPLES / f"page_{i + 1}.png"
             pil.save(p)
             out.append(p)
     finally:
         doc.close()
+    return out
+
+
+# OCR 样例中的标记（test_api.py 会检查识别结果）
+OCR_MARKER_EN = "DOCCONVERT2026"
+OCR_MARKER_ZH = "文档转换助手中文识别测试"
+
+_CJK_FONTS = [
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
+    "C:/Windows/Fonts/msyh.ttc",
+]
+
+
+def make_ocr_image() -> Path:
+    """清晰的印刷体文字图（中英文数字），模拟高质量文档照片。"""
+    im = Image.new("RGB", (1500, 760), "white")
+    d = ImageDraw.Draw(im)
+    font_path = next((f for f in _CJK_FONTS if Path(f).exists()), None)
+    if font_path:
+        big = ImageFont.truetype(font_path, 64)
+        body = ImageFont.truetype(font_path, 48)
+    else:  # 没有 CJK 字体时退化为默认字体（只能测英文）
+        big = body = ImageFont.load_default()
+    d.text((70, 60), OCR_MARKER_EN, font=big, fill="black")
+    d.text((70, 200), OCR_MARKER_ZH, font=body, fill="black")
+    d.text((70, 330), "The quick brown fox jumps over the lazy dog.", font=body, fill="black")
+    d.text((70, 460), "0123456789", font=body, fill="black")
+    d.text((70, 590), "支持中文、英文与数字的混合识别。", font=body, fill="black")
+    out = SAMPLES / "ocr_sample.png"
+    im.save(out)
     return out
 
 
@@ -122,6 +154,8 @@ if __name__ == "__main__":
     print(f"[ok] {len(pages)} page images: {', '.join(p.name for p in pages)}")
     scanned = make_scanned_pdf(pages)
     print(f"[ok] {scanned.name}  {scanned.stat().st_size} bytes")
+    ocr_img = make_ocr_image()
+    print(f"[ok] {ocr_img.name}  {ocr_img.stat().st_size} bytes")
     broken = make_broken_pdf()
     print(f"[ok] {broken.name}")
     print("samples ready ->", SAMPLES)

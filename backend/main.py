@@ -9,9 +9,10 @@
 
 接口一览（详见根目录 README）：
     GET  /health                          健康检查
-    POST /api/convert/pdf-to-word         上传 .pdf   -> {job_id}
+    POST /api/convert/pdf-to-word         上传 .pdf   -> {job_id}（扫描件自动走OCR）
     POST /api/convert/word-to-pdf         上传 .docx  -> {job_id}
     POST /api/convert/images-to-pdf       上传多张图片 -> {job_id}
+    POST /api/convert/images-to-word      上传多张图片 -> {job_id}（OCR识别）
     GET  /api/jobs/{job_id}               查询任务状态
     GET  /api/jobs/{job_id}/download      下载转换结果
 """
@@ -33,15 +34,20 @@ from starlette.routing import Route
 
 import config
 import jobs
-from converters import images_to_pdf, pdf_to_word, word_to_pdf
+from converters import image_to_word, images_to_pdf, pdf_to_word, word_to_pdf
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 log = logging.getLogger("docconvert.api")
 
-VERSION = "0.1.0"
+VERSION = "0.2.1"
 
 # 用户可见的任务名
-TASK_LABELS = {"pdf2word": "PDF转Word", "word2pdf": "Word转PDF", "img2pdf": "图片转PDF"}
+TASK_LABELS = {
+    "pdf2word": "PDF转Word",
+    "word2pdf": "Word转PDF",
+    "img2pdf": "图片转PDF",
+    "img2word": "图片转Word",
+}
 
 
 # ---------- 工具函数 ----------
@@ -164,6 +170,27 @@ async def convert_images_to_pdf(request: Request) -> JSONResponse:
     return JSONResponse({"job_id": job_id})
 
 
+async def convert_images_to_word(request: Request) -> JSONResponse:
+    """图片 -> Word（OCR），第二阶段功能。"""
+    _reject_oversized(request)
+    form = await request.form()
+    files = [f for f in form.getlist("files") if isinstance(f, UploadFile)]
+    if not files:
+        raise HTTPException(400, "缺少文件字段 files")
+    if len(files) > config.MAX_IMAGES:
+        raise HTTPException(413, f"最多一次上传 {config.MAX_IMAGES} 张图片")
+    paths = [await _save_upload(f, "img2word") for f in files]
+    first_name = files[0].filename or "image.jpg"
+    stem = _safe_stem(first_name) if len(files) == 1 else "识别结果"
+    job_id = jobs.create("img2word", f"{len(paths)} 张图片", paths)
+
+    def run() -> Path:
+        return image_to_word.convert(paths, config.OUTPUT_DIR, out_stem=f"{stem}_{job_id[:8]}")
+
+    jobs.submit(job_id, run)
+    return JSONResponse({"job_id": job_id})
+
+
 async def job_status(request: Request) -> JSONResponse:
     job = jobs.get(request.path_params["job_id"])
     if not job:
@@ -211,6 +238,7 @@ app = Starlette(
         Route("/api/convert/pdf-to-word", convert_pdf_to_word, methods=["POST"]),
         Route("/api/convert/word-to-pdf", convert_word_to_pdf, methods=["POST"]),
         Route("/api/convert/images-to-pdf", convert_images_to_pdf, methods=["POST"]),
+        Route("/api/convert/images-to-word", convert_images_to_word, methods=["POST"]),
         Route("/api/jobs/{job_id}", job_status),
         Route("/api/jobs/{job_id}/download", job_download),
     ],
@@ -219,6 +247,7 @@ app = Starlette(
         pdf_to_word.UserFacingError: converter_error_handler,
         word_to_pdf.UserFacingError: converter_error_handler,
         images_to_pdf.UserFacingError: converter_error_handler,
+        image_to_word.UserFacingError: converter_error_handler,
     },
     lifespan=lifespan,
 )

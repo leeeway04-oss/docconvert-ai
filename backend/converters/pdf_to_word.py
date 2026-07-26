@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import io
 import logging
+import os
 import statistics
 from pathlib import Path
 
@@ -31,6 +32,7 @@ from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
 import config
+from . import ocr_engine
 
 log = logging.getLogger("docconvert.pdf2word")
 
@@ -59,16 +61,13 @@ def _precheck(pdf_path: Path) -> None:
         raise UserFacingError(f"页数超过上限（{config.MAX_PDF_PAGES} 页）")
 
 
-def _check_has_text(pdf: "pdfplumber.PDF") -> None:
+def _has_text(pdf: "pdfplumber.PDF") -> bool:
     total = 0
     for page in pdf.pages:
         total += len(page.chars)
         if total >= _MIN_TEXT_CHARS:
-            return
-    raise UserFacingError(
-        "该 PDF 没有可提取的文字层（可能是扫描件）。"
-        "扫描件转 Word 需要 OCR 功能，将在下个版本提供。"
-    )
+            return True
+    return False
 
 
 # ---------------- 工具 ----------------
@@ -250,6 +249,47 @@ def _emit_image(doc: Document, page_pil, page_width_pt: float, bbox: tuple) -> N
     doc.add_picture(buf, width=Inches(width_in))
 
 
+# ---------------- 扫描件 OCR 管线 ----------------
+
+_OCR_DPI = int(os.environ.get("DOCCONVERT_OCR_DPI", "250"))
+
+
+def _convert_scanned(pdf_path: Path, out_path: Path) -> Path:
+    """扫描件 PDF：逐页渲染 -> OCR -> 重组为 Word。"""
+    from .image_to_word import add_ocr_text  # 局部导入避免循环依赖
+
+    src = pdfium.PdfDocument(str(pdf_path))
+    try:
+        n_pages = len(src)
+        if n_pages > config.MAX_OCR_PAGES:
+            raise UserFacingError(
+                f"扫描件 OCR 暂支持 {config.MAX_OCR_PAGES} 页以内（该文件 {n_pages} 页）"
+            )
+        doc = Document()
+        total = 0
+        for i in range(n_pages):
+            pil = src[i].render(scale=_OCR_DPI / 72).to_pil()
+            try:
+                text = ocr_engine.ocr_image(pil)
+            except ocr_engine.OcrUnavailable as e:
+                raise UserFacingError(str(e)) from e
+            except Exception as e:
+                raise UserFacingError(f"第 {i + 1} 页识别失败：{e}") from e
+            if i > 0:
+                doc.add_page_break()
+            total += add_ocr_text(doc, text)
+            log.info("OCR page %d/%d done (%s)", i + 1, n_pages, pdf_path.name)
+        if total == 0:
+            raise UserFacingError(
+                "扫描件中未能识别出文字。请确保扫描清晰；"
+                "中文内容需服务器安装 chi_sim 语言包。"
+            )
+        doc.save(out_path)
+        return out_path
+    finally:
+        src.close()
+
+
 # ---------------- 主入口 ----------------
 
 def convert(pdf_path: Path, out_dir: Path) -> Path:
@@ -265,7 +305,15 @@ def convert(pdf_path: Path, out_dir: Path) -> Path:
 
     pdfium_doc = None
     try:
-        _check_has_text(pdf)
+        if not _has_text(pdf):
+            # 扫描件：有 OCR 引擎则走 OCR 管线，否则明确报错（pdf 句柄由 finally 统一关闭）
+            if ocr_engine.active_engine() is not None:
+                log.info("scanned PDF detected, using OCR pipeline: %s", pdf_path.name)
+                return _convert_scanned(pdf_path, out_path)
+            raise UserFacingError(
+                "该 PDF 没有可提取的文字层（可能是扫描件），且服务器未安装 OCR 引擎。"
+                "请安装 Tesseract（含 chi_sim 中文包）后重试。"
+            )
         # 先收集全部段落定字号级别，再逐页装配
         page_elements = [_page_elements(pg) for pg in pdf.pages]
         all_paras = [e for els in page_elements for e in els if e["kind"] == "paragraph"]

@@ -1,4 +1,4 @@
-# DocConvert AI（智能文档转换助手）
+# 力威扫描王（DocConvert AI）
 
 手机端文档转换 App：**PDF ↔ Word、手机扫描、图片转 PDF**，第二阶段加入 OCR（图片/扫描件转 Word）。
 
@@ -10,8 +10,18 @@
 | Word 转 PDF | ✅ 已完成并实测 | 服务器端：LibreOffice headless（需中文字体） |
 | 图片转 PDF | ✅ 已完成并实测 | **手机本地完成**（pdf + image 纯 Dart，无需服务器）；服务器 API 同样提供 |
 | 手机扫描 → PDF | ✅ 客户端已实现（设备端） | Google ML Kit 文档扫描（边缘检测/裁剪/增强），无需服务器 |
-| 图片/扫描件转 Word（OCR） | 🔜 第二阶段 | 计划 PaddleOCR；入口已留但明确标注"敬请期待" |
+| 图片转 Word（OCR） | ✅ 第二阶段已完成 | 服务器端 OCR：Tesseract 默认（中文需 chi_sim 包），PaddleOCR 可选 |
+| 扫描件 PDF 转 Word | ✅ 第二阶段已完成 | 自动检测无文字层 → 逐页渲染 → OCR → 重组 Word |
 | AI 摘要/翻译 | 🔜 第三阶段 | — |
+
+### OCR 引擎安装（服务器端）
+
+- **Linux**：`sudo apt-get install -y tesseract-ocr tesseract-ocr-chi-sim`
+- **Windows**：安装 [UB-Mannheim Tesseract](https://github.com/UB-Mannheim/tesseract/wiki)，
+  安装时在 Additional language data 里勾选 **Chinese - Simplified**；若未加入 PATH，
+  启动后端前设置：`$env:DOCCONVERT_TESSERACT="C:\Program Files\Tesseract-OCR\tesseract.exe"`
+- 可选升级：`pip install paddleocr` 后设 `DOCCONVERT_OCR_ENGINE=paddle`（中文效果更好，安装较重，实验性）
+- 相关环境变量：`DOCCONVERT_OCR_ENGINE`（auto/tesseract/paddle/off）、`DOCCONVERT_OCR_LANGS`（默认 chi_sim+eng）、`DOCCONVERT_MAX_OCR_PAGES`（默认 100）
 
 ## 如何拿到可安装的 APK
 
@@ -146,14 +156,15 @@ curl -sO -J http://127.0.0.1:8000/api/jobs/$JOB/download
 
 ## 已知限制（诚实声明）
 
-- **扫描件 PDF 转 Word 需要 OCR**（第二阶段）。现在上传扫描件会得到明确报错，而不是空文档；
+- OCR 结果为**纯文本重组**（按段落），不还原扫描件的复杂排版；表格识别（PP-Structure）在路线图上；
+- 中文 OCR 质量取决于引擎：Tesseract 对清晰印刷体可用，手写/低质量照片效果有限，追求效果换 PaddleOCR；
 - 多栏/杂志类复杂版式的 PDF 转 Word 会退化为按位置顺序的单栏文本；
-- ML Kit 扫描依赖 Google Play services，无 GMS 设备请用「图片转 PDF」替代（第二阶段计划 OpenCV 自研扫描）；
+- ML Kit 扫描依赖 Google Play services，无 GMS 设备请用「图片转 PDF」替代（计划 OpenCV 自研扫描）；
 - 数学公式识别不在近期范围：公式 OCR + 转 Word 可编辑公式（OMML）是独立的大工程，标为远期。
 
 ## 路线图
 
-- **第二阶段（OCR）**：PaddleOCR（中英文）接入 → 图片转 Word、扫描件 PDF 转 Word；
-  表格识别用 PP-Structure；服务器无 GPU 时先用小模型。
+- **第二阶段（已完成）**：图片转 Word、扫描件 PDF 转 Word（OCR）✅
+- **第二阶段增强**：PaddleOCR 转正式支持、表格识别（PP-Structure）、无 GMS 设备的自研扫描；
 - **第三阶段（AI）**：文档摘要/翻译/格式整理。
 - **商业化（以后再说）**：免费额度 + 会员。先把产品跑起来。

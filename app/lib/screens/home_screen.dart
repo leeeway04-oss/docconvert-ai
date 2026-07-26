@@ -91,7 +91,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('DocConvert AI'),
+        title: const Text('力威扫描王'),
         actions: [
           IconButton(
             onPressed: _editServer,
@@ -113,18 +113,7 @@ class _HomeScreenState extends State<HomeScreen> {
             crossAxisSpacing: 12,
             childAspectRatio: 1.15,
             children: [
-              _FeatureCard(
-                icon: ConvertTask.pdf2word.icon,
-                title: ConvertTask.pdf2word.label,
-                subtitle: '重建段落 / 表格 / 图片',
-                onTap: () => _openTask(ConvertTask.pdf2word),
-              ),
-              _FeatureCard(
-                icon: ConvertTask.word2pdf.icon,
-                title: ConvertTask.word2pdf.label,
-                subtitle: '保留字体与排版',
-                onTap: () => _openTask(ConvertTask.word2pdf),
-              ),
+              // 第一排：本地功能，装上就能用
               _FeatureCard(
                 icon: Icons.document_scanner,
                 title: '扫描文件',
@@ -137,18 +126,28 @@ class _HomeScreenState extends State<HomeScreen> {
                 subtitle: '本地合成 · 无需服务器',
                 onTap: () => _openTask(ConvertTask.img2pdf),
               ),
+              // 第二排：服务器转换功能
+              _FeatureCard(
+                icon: ConvertTask.pdf2word.icon,
+                title: ConvertTask.pdf2word.label,
+                subtitle: '重建段落 / 表格 / 图片',
+                onTap: () => _openTask(ConvertTask.pdf2word),
+              ),
+              _FeatureCard(
+                icon: ConvertTask.word2pdf.icon,
+                title: ConvertTask.word2pdf.label,
+                subtitle: '保留字体与排版',
+                onTap: () => _openTask(ConvertTask.word2pdf),
+              ),
             ],
           ),
           const SizedBox(height: 12),
           _FeatureCard(
             icon: Icons.text_snippet_outlined,
             title: '图片转 Word（OCR）',
-            subtitle: '第二阶段推出，敬请期待',
-            enabled: false,
+            subtitle: '识别图片文字生成可编辑文档 · 需服务器',
             horizontal: true,
-            onTap: () => ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('OCR 文字识别将在第二阶段上线')),
-            ),
+            onTap: () => _openTask(ConvertTask.img2word),
           ),
           const SizedBox(height: 24),
           Text(

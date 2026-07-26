@@ -41,7 +41,7 @@ class _ConvertScreenState extends State<ConvertScreen> {
   }
 
   Future<void> _pick() async {
-    final isImage = widget.task == ConvertTask.img2pdf;
+    final isImage = widget.task.picksImages;
     final result = await FilePicker.platform.pickFiles(
       type: isImage ? FileType.image : FileType.custom,
       allowedExtensions: isImage ? null : widget.task.extensions,

@@ -18,6 +18,7 @@ MAX_FILE_MB = int(os.environ.get("DOCCONVERT_MAX_FILE_MB", "50"))     # 单文�
 MAX_FILE_BYTES = MAX_FILE_MB * 1024 * 1024
 MAX_IMAGES = int(os.environ.get("DOCCONVERT_MAX_IMAGES", "20"))       # 图片转PDF最多张数
 MAX_PDF_PAGES = int(os.environ.get("DOCCONVERT_MAX_PDF_PAGES", "200"))
+MAX_OCR_PAGES = int(os.environ.get("DOCCONVERT_MAX_OCR_PAGES", "100"))  # 扫描件OCR页数上限
 
 # 隐私承诺：文件保留时长，超时自动删除（小时）
 RETENTION_HOURS = float(os.environ.get("DOCCONVERT_RETENTION_HOURS", "24"))
@@ -33,6 +34,7 @@ ALLOWED_EXT = {
     "pdf2word": {".pdf"},
     "word2pdf": {".docx", ".doc"},
     "img2pdf": {".jpg", ".jpeg", ".png", ".webp", ".bmp"},
+    "img2word": {".jpg", ".jpeg", ".png", ".webp", ".bmp"},
 }
 
 # ---------- LibreOffice ----------

@@ -11,8 +11,9 @@
     正向：PDF转Word（验证中英文标记都在结果里）
           Word转PDF（验证生成有效 PDF 且文字层完整）
           图片转PDF（多张 PNG 合成，页数正确）
-    负向：扫描件 PDF 转 Word -> 明确报错并提示 OCR
-          损坏的 PDF -> 明确报错
+          图片转Word OCR（英文必测；中文在装有 chi_sim 时测）
+          扫描件PDF转Word（OCR 管线；无 OCR 引擎时验证明确报错）
+    负向：损坏的 PDF -> 明确报错
           错误扩展名 -> 400
           超大文件 -> 413
           不存在的任务 -> 404
@@ -21,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import io
+import shutil
 import subprocess
 import sys
 import time
@@ -36,8 +38,28 @@ OUT.mkdir(exist_ok=True)
 
 MARKER_ZH = "文档转换测试标记"
 MARKER_EN = "DocConvertMarker2026"
+OCR_MARKER_EN = "DOCCONVERT2026"
+OCR_MARKER_ZH = "文档转换助手中文识别测试"
 
 PASS, FAIL = 0, 0
+
+
+def ocr_langs() -> set[str]:
+    """本机 tesseract 的可用语言（测试脚本与服务器同机运行）。"""
+    tess = shutil.which("tesseract")
+    if not tess:
+        return set()
+    try:
+        out = subprocess.run([tess, "--list-langs"], capture_output=True,
+                             text=True, timeout=20).stdout
+        return {l.strip() for l in out.splitlines()[1:] if l.strip()}
+    except Exception:  # noqa: BLE001
+        return set()
+
+
+OCR_LANGS = ocr_langs()
+OCR_ON = bool(OCR_LANGS)
+OCR_ZH = "chi_sim" in OCR_LANGS
 
 
 def check(name: str, cond: bool, detail: str = "") -> None:
@@ -155,15 +177,45 @@ def main() -> int:
                 pages, _ = pdf_info(p.read_bytes())
                 check("img2pdf 页数正确", pages == len(images), f"{pages}/{len(images)}")
 
+            print(f"== OCR 用例（引擎: {'有' if OCR_ON else '无'}，中文包: {'有' if OCR_ZH else '无'}）==")
+
+            # 4) 图片转 Word（OCR）
+            r = submit(client, "/api/convert/images-to-word",
+                       [SAMPLES / "ocr_sample.png"], "files")
+            check("img2word 提交", r.status_code == 200, r.text)
+            job = wait_job(client, r.json()["job_id"], timeout=300)
+            if OCR_ON:
+                check("img2word 完成", job["status"] == "done", str(job.get("error")))
+                if job["status"] == "done":
+                    p = download(client, job["job_id"], OUT / "img2word_result.docx")
+                    flat = "".join(docx_text(p).split()).upper()
+                    check("img2word 英文标记识别", OCR_MARKER_EN in flat, flat[:120])
+                    if OCR_ZH:
+                        check("img2word 中文标记识别",
+                              "".join(OCR_MARKER_ZH.split()) in "".join(docx_text(p).split()),
+                              docx_text(p)[:120])
+                    else:
+                        print("  [SKIP] 中文识别（本机未装 chi_sim，CI 中覆盖）")
+            else:
+                check("无OCR引擎时明确报错", job["status"] == "error"
+                      and "OCR" in (job.get("error") or ""), str(job.get("error")))
+
+            # 5) 扫描件 PDF 转 Word（自动走 OCR）
+            r = submit(client, "/api/convert/pdf-to-word", [SAMPLES / "scanned.pdf"], "file")
+            job = wait_job(client, r.json()["job_id"], timeout=300)
+            if OCR_ON:
+                check("扫描件走OCR完成", job["status"] == "done", str(job.get("error")))
+                if job["status"] == "done":
+                    p = download(client, job["job_id"], OUT / "scanned_ocr_result.docx")
+                    flat = "".join(docx_text(p).split()).upper()
+                    check("扫描件OCR识别出标记", MARKER_EN.upper() in flat, flat[:120])
+            else:
+                check("扫描件被明确拒绝并提示OCR", job["status"] == "error"
+                      and "OCR" in (job.get("error") or ""), str(job.get("error")))
+
             print("== 负向用例 ==")
 
-            # 4) 扫描件 -> 明确拒绝并提示 OCR
-            r = submit(client, "/api/convert/pdf-to-word", [SAMPLES / "scanned.pdf"], "file")
-            job = wait_job(client, r.json()["job_id"])
-            check("扫描件被明确拒绝", job["status"] == "error")
-            check("错误信息提到 OCR", "OCR" in (job.get("error") or ""), str(job.get("error")))
-
-            # 5) 损坏的 PDF
+            # 6) 损坏的 PDF
             r = submit(client, "/api/convert/pdf-to-word", [SAMPLES / "broken.pdf"], "file")
             job = wait_job(client, r.json()["job_id"])
             check("损坏 PDF 报错", job["status"] == "error", str(job.get("error")))
