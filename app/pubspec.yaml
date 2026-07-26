@@ -1,0 +1,33 @@
+name: doc_convert_ai
+description: DocConvert AI —— 手机端文档转换助手（PDF/Word/扫描/图片）
+publish_to: 'none'
+version: 0.1.0+1
+
+# 需要 Flutter 3.22+（Dart 3.4+，Material 3 新配色 API）
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.6
+  dio: ^5.4.0                          # 上传/下载（带进度）
+  file_picker: ^8.0.0                  # 选择 PDF/Word/图片
+  path_provider: ^2.1.2                # 应用文档目录
+  shared_preferences: ^2.2.2           # 服务器地址设置
+  open_filex: ^4.4.0                   # 打开转换结果
+  share_plus: ^9.0.0                   # 分享文件
+  google_mlkit_document_scanner: ^0.2.0 # 扫描：边缘检测/裁剪/增强/生成PDF（Android）
+  pdf: ^3.10.0                         # 本地生成 PDF（图片转PDF不依赖服务器）
+  image: ^4.1.3                        # 图片解码 + EXIF 转正
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0
+
+flutter:
+  uses-material-design: true
+
+# 依赖版本说明：以上版本为保守下限写法；如 `flutter pub get` 解析失败，
+# 运行 `flutter pub upgrade --major-versions` 让 pub 自动选择当前可用版本。

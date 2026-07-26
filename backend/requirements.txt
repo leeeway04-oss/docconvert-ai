@@ -1,0 +1,21 @@
+# DocConvert AI 后端依赖
+# 系统级依赖（apt）：libreoffice-writer fonts-noto-cjk
+#
+# 框架说明：接口层用 Starlette（FastAPI 的底层框架，路由/响应格式一致）。
+# 如果偏好 FastAPI 的写法，可另装 fastapi 并按 main.py 顶部注释一一对应改写。
+starlette>=0.37
+uvicorn[standard]>=0.29
+python-multipart>=0.0.9
+
+# PDF 解析与渲染
+pdfplumber>=0.11        # 文字/表格/图片位置提取（基于 pdfminer.six）
+pypdfium2>=4.30         # 页面渲染（截取 PDF 内图片区域）
+pypdf>=3.17             # 加密/页数预检
+
+# 文档生成
+python-docx>=1.1        # 生成/读取 docx
+img2pdf>=0.5            # 图片无损合成 PDF
+Pillow>=10.0            # 图片规范化（EXIF 转正等）
+
+# 测试
+httpx>=0.27
